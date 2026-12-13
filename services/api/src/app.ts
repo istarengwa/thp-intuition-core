@@ -30,6 +30,7 @@ import {
 } from './atom-view';
 import { type ApiKeyIdentity, bearerToken, resolveApiKey } from './auth';
 import type { ApiConfig } from './config';
+import { ErasureError, eraseTerm } from './erasure';
 import { createRateLimiter } from './rate-limit';
 import { type KgSchemaMetadata, loadKgSchemaMetadata } from './schema';
 import { parseTripleInput } from './term-input';
@@ -243,6 +244,34 @@ export function createApp(config: ApiConfig) {
 	// twice returns the same atom. The parse → classify → enrich workers pick
 	// it up from `pending` automatically. Requires a write-scoped API key
 	// (unless API_AUTH=open); the atom's `created_by` is the key's account.
+	app.get('/api/capabilities', (c) => {
+		const writer = requireWriter(c);
+		if ('error' in writer) return c.json({ error: writer.error }, writer.status);
+		return c.json({ data: { authMode: config.authMode, nestedTriples: true, erasure: true } });
+	});
+
+	for (const [path, type] of [
+		['atoms', 'node'],
+		['triples', 'triple'],
+	] as const) {
+		app.delete(`/api/${path}/:id`, async (c) => {
+			const writer = requireWriter(c);
+			if ('error' in writer) return c.json({ error: writer.error }, writer.status);
+			if (!writer.identity) return c.json({ error: 'api_key_required' }, 401);
+			if (!writer.identity.canWrite) return c.json({ error: 'api_key_not_writable' }, 403);
+			const id = c.req.param('id');
+			if (!/^0x[0-9a-fA-F]{64}$/.test(id)) return c.json({ error: 'invalid_term_id' }, 400);
+			try {
+				return c.json({
+					data: await eraseTerm(db, { type, id: id.toLowerCase() }, writer.identity.accountId),
+				});
+			} catch (error) {
+				if (error instanceof ErasureError) return c.json({ error: error.message }, 409);
+				throw error;
+			}
+		});
+	}
+
 	app.post('/api/atoms', async (c) => {
 		const writer = requireWriter(c);
 		if ('error' in writer) {

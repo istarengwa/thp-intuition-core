@@ -166,6 +166,27 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
   /api/atoms/{id}:
+    delete:
+      summary: Erase an owned offchain term and its dependent nested triples
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Removed, or already absent. Returns data.deleted and data.triples.
+        "400":
+          description: Invalid protocol term id.
+        "401":
+          $ref: "#/components/responses/ApiKeyRequired"
+        "403":
+          description: A writable key is required.
+        "409":
+          description: Onchain, foreign-owned or oversized dependent graph. No partial deletion.
     get:
       tags: [Atoms]
       summary: Get one public atom
@@ -264,6 +285,17 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/capabilities:
+    get:
+      summary: Discover authentication mode and graph mutation capabilities
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Returns data.authMode, data.nestedTriples and data.erasure.
+        "401":
+          $ref: "#/components/responses/ApiKeyRequired"
+
   /api/triples:
     get:
       tags: [Triples]
@@ -377,6 +409,27 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
   /api/triples/{id}:
+    delete:
+      summary: Erase an owned offchain term and its dependent nested triples
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Removed, or already absent. Returns data.deleted and data.triples.
+        "400":
+          description: Invalid protocol term id.
+        "401":
+          $ref: "#/components/responses/ApiKeyRequired"
+        "403":
+          description: A writable key is required.
+        "409":
+          description: Onchain, foreign-owned or oversized dependent graph. No partial deletion.
     get:
       tags: [Triples]
       summary: Get one public triple

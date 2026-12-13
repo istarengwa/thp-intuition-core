@@ -152,6 +152,30 @@ an existing triple to build nested claims. Every referenced term must exist and
 be active and public in the node's read model; otherwise the API returns
 `422 term_not_found`. Malformed reference types return `400 invalid_term_type`.
 
+### `GET /api/capabilities` 🔑
+
+Returns `{data:{authMode,nestedTriples:true,erasure:true}}` for an authorized
+writer. Consumers storing personal data can require `authMode: "gated"` before
+ingesting it. Gated mode authenticates the service caller; application-level
+user permissions remain the responsibility of the consuming application.
+
+### `DELETE /api/atoms/:id` and `DELETE /api/triples/:id` 🔑
+
+An authenticated writable key can erase its own offchain term and the transitive
+closure of nested triples referring to it. Shared concepts are retained.
+Related adjacency, affected degree projections, entity events and the erased
+atom's artifacts, URLs and identifier aliases are removed as applicable.
+
+Deletion returns `{data:{deleted,triples}}`. An absent term is an idempotent no-op.
+The entire transaction is rejected with `409` if the root or a dependent term
+belongs to another account, was indexed onchain, or exceeds the 10,000-dependent
+limit. Even in open mode, erasure requires an authenticated writable key.
+
+There is no arbitrary mutation of content-addressed IDs. A correction can create
+a replacement and erase the old term and its dependent graph, then rebuild the
+desired relationships. Backups and external copies require an operator policy
+outside this API.
+
 ### `GET /api/triples`
 
 Filters: `subject_id` · `predicate_id` · `object_id` (combinable), plus
