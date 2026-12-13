@@ -331,6 +331,18 @@ paths:
                   type: string
                 object_id:
                   type: string
+                subject_type:
+                  type: string
+                  enum: [node, triple]
+                  default: node
+                predicate_type:
+                  type: string
+                  enum: [node, triple]
+                  default: node
+                object_type:
+                  type: string
+                  enum: [node, triple]
+                  default: node
             examples:
               claim:
                 value:

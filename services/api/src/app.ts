@@ -32,6 +32,7 @@ import { type ApiKeyIdentity, bearerToken, resolveApiKey } from './auth';
 import type { ApiConfig } from './config';
 import { createRateLimiter } from './rate-limit';
 import { type KgSchemaMetadata, loadKgSchemaMetadata } from './schema';
+import { parseTripleInput } from './term-input';
 
 type AppEnv = {
 	Variables: {
@@ -255,7 +256,8 @@ export function createApp(config: ApiConfig) {
 			return c.json({ error: 'invalid_json' }, 400);
 		}
 
-		const input = (body as { input?: unknown }).input;
+		const input =
+			body && typeof body === 'object' ? (body as { input?: unknown }).input : undefined;
 		if (typeof input !== 'string' || input.trim().length === 0) {
 			return c.json({ error: 'invalid_input', message: 'body must be { "input": string }' }, 400);
 		}
@@ -546,39 +548,44 @@ export function createApp(config: ApiConfig) {
 			return c.json({ error: 'invalid_json' }, 400);
 		}
 
-		const { subject_id, predicate_id, object_id } = body as Record<string, unknown>;
-		for (const [field, value] of Object.entries({ subject_id, predicate_id, object_id })) {
-			if (typeof value !== 'string' || value.trim().length === 0) {
-				return c.json(
-					{
-						error: 'invalid_input',
-						message: `body must include ${field} as a 32-byte protocol term id`,
-					},
-					400
-				);
-			}
-		}
-
+		let terms: ReturnType<typeof parseTripleInput>;
 		try {
-			const { tripleId, created } = await ensureTripleWithCreation(db, {
-				subject: { type: 'node', id: subject_id as string },
-				predicate: { type: 'node', id: predicate_id as string },
-				object: { type: 'node', id: object_id as string },
+			terms = parseTripleInput(body);
+		} catch (error) {
+			return c.json({ error: error instanceof Error ? error.message : 'invalid_input' }, 400);
+		}
+		const result = await db.transaction(async (tx) => {
+			await tx.execute(sql`LOCK TABLE kg.nodes, kg.triples IN ROW EXCLUSIVE MODE`);
+			for (const ref of terms) {
+				const table = ref.type === 'node' ? nodes : triples;
+				const [found] = await tx
+					.select({ id: table.id })
+					.from(table)
+					.where(
+						and(eq(table.id, ref.id), eq(table.status, 'active'), eq(table.visibility, 'public'))
+					)
+					.limit(1);
+				if (!found) return null;
+			}
+			return ensureTripleWithCreation(tx, {
+				subject: terms[0],
+				predicate: terms[1],
+				object: terms[2],
 				createdBy: writer.identity?.accountId ?? null,
 				source: 'api',
 			});
-			return c.json(
-				{ data: { id: tripleId, created, createdBy: writer.identity?.accountId ?? null } },
-				created ? 201 : 200
-			);
-		} catch (error) {
-			// Term-id validation errors are client errors, not 500s.
-			const message = error instanceof Error ? error.message : 'invalid term id';
-			if (message.includes('protocol term id')) {
-				return c.json({ error: 'invalid_term_id', message }, 400);
-			}
-			throw error;
-		}
+		});
+		if (!result) return c.json({ error: 'term_not_found' }, 422);
+		return c.json(
+			{
+				data: {
+					id: result.tripleId,
+					created: result.created,
+					createdBy: writer.identity?.accountId ?? null,
+				},
+			},
+			result.created ? 201 : 200
+		);
 	});
 
 	app.get('/api/triples', async (c) => {

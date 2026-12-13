@@ -146,6 +146,12 @@ curl -X POST localhost:3000/api/triples \
 
 Term ids must be 32-byte protocol ids: `400 invalid_term_id` otherwise.
 
+Each position accepts an optional `subject_type`, `predicate_type`, or
+`object_type`: `node` (the default) or `triple`. Pass `triple` when referencing
+an existing triple to build nested claims. Every referenced term must exist and
+be active and public in the node's read model; otherwise the API returns
+`422 term_not_found`. Malformed reference types return `400 invalid_term_type`.
+
 ### `GET /api/triples`
 
 Filters: `subject_id` · `predicate_id` · `object_id` (combinable), plus
