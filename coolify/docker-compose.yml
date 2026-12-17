@@ -1,19 +1,15 @@
-# Intuition Core - standalone Coolify deployment (published-image mode)
+# Intuition Core - standalone Coolify deployment (private THP deployment)
 #
 # This file intentionally does not use Compose `include:`. Some Coolify versions
 # parse only the top-level file, omitting the included datastore services.
 #
-# It follows the upstream Compose service topology and uses the verified
-# v0.1.0-rc.2 OCI images. Override all image references together when upgrading
-# or publishing your own fork; this Compose file does NOT build local source.
-# See coolify/README.md for usage, scope, upgrade and backup instructions.
-#
+# API and migration must share an immutable THP API image built with docker/Dockerfile.api.
 # Required in Coolify: CORE_KG_DB_PASSWORD, CORE_TS_DB_PASSWORD.
 # Generate separate hex-only passwords (e.g. `openssl rand -hex 32`) so that
 # interpolating them into PostgreSQL connection URIs is safe.
 
 x-images:
-  api: &api-image ${INTUITION_CORE_API_IMAGE:-ghcr.io/0xintuition/intuition-core-api@sha256:870a7af8d5dbb27dde88ceedb453266e879459daa1e30a7f5a11f42953e67f2d}
+  api: &api-image ${INTUITION_CORE_API_IMAGE:?Set the THP API image digest in Coolify}
   atom-services: &atom-services-image ${INTUITION_CORE_ATOM_SERVICES_IMAGE:-ghcr.io/0xintuition/intuition-core-atom-services@sha256:73f4ab3e0bb7ad0de0d7be5cfd8325b756a3289daeb71cca1261e8eda07d3f01}
   workers: &workers-image ${INTUITION_CORE_WORKERS_IMAGE:-ghcr.io/0xintuition/intuition-core-workers@sha256:1d45e071da5a6ca02819a8020950ea9bc71688968ab24ceab16c86f463670b02}
   ingestion: &ingestion-image ${INTUITION_CORE_RINDEXER_INGESTION_IMAGE:-ghcr.io/0xintuition/intuition-core-rindexer-ingestion@sha256:1c328b7c761f97771a4ae8990e0533451b678d3b6b48ff55125364b23cf3b9fa}
@@ -97,7 +93,7 @@ services:
     environment:
       DATABASE_KG_URL: postgresql://intuition:${CORE_KG_DB_PASSWORD:?Set CORE_KG_DB_PASSWORD in Coolify}@postgres-kg:5432/intuition_kg
       API_PORT: "3000"
-      API_AUTH: ${API_AUTH:-public-read}
+      API_AUTH: gated
       API_ALLOWED_ORIGINS: ${API_ALLOWED_ORIGINS:-}
       API_RATE_LIMIT_RPM: ${API_RATE_LIMIT_RPM:-120}
       API_ATOM_SEMANTIC_READS_ENABLED: ${API_ATOM_SEMANTIC_READS_ENABLED:-false}

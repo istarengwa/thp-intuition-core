@@ -17,10 +17,14 @@ services and named volumes directly so that Coolify can parse the entire stack.
 This is an **operator workaround**, not a claim that all Coolify versions have
 this limitation, and not a replacement for improving `include:` support there.
 
-This file uses the published, verified `v0.1.0-rc.2` Core images by default:
-see the [upstream operator guide](../docs/releases/v0.1.0-rc.2.md). It does **not**
-build the source of the Git checkout. It is suitable for testing that release;
-read its release-candidate limitations before using it in production.
+Build the THP API from the repository root with
+`docker build -f docker/Dockerfile.api -t thp-core-api:local .`.
+Make the tested image available to the deployment host and set
+`INTUITION_CORE_API_IMAGE` to its immutable registry digest. Both the API and
+the knowledge graph migration use that image. The other services use the
+[upstream images](../docs/releases/v0.1.0-rc.2.md). Verify authenticated
+`/api/capabilities` reports gated auth, nested triples and erasure before
+connecting Rails. Anonymous requests to graph endpoints must return 401.
 
 ## 1. Add the Git repository as a Coolify Application
 
@@ -52,9 +56,9 @@ credentials invalid. Keep the values unchanged after the databases have been
 initialized; updating `POSTGRES_PASSWORD` alone **does not rotate** an existing
 PostgreSQL user's password.
 
-Optional variables: `API_AUTH` (default `public-read`),
+Optional variables:
 `API_ALLOWED_ORIGINS`, `API_RATE_LIMIT_RPM`, `WORKERS_PROCESSING_SCOPE`,
-provider API keys and the six `INTUITION_CORE_*_IMAGE` references. See
+provider API keys and the five `INTUITION_CORE_*_IMAGE` references. See
 [configuration](../docs/configuration.md) for Core's other defaults.
 
 For browser access, assign a Coolify **Domain** to the **`api`** service and
@@ -64,8 +68,8 @@ selects the internal container port for proxy forwarding. No datastore,
 worker or metrics service needs a public host port. Do not expose the internal
 `atom-services` service unless you secure it separately.
 
-With `API_AUTH=public-read`, graph reads are public and writes require API
-keys. Use `API_AUTH=gated` if the API must be private. Review the network
+Graph access is fixed to `gated` in Compose. Keep the write key on the server.
+Review the network
 security and remote-fetch controls before accepting untrusted inputs:
 `WORKERS_PARSE_ALLOW_PRIVATE_NETWORKS` and `WORKERS_PARSE_ALLOW_HTTP` are
 fixed to `false` here, but outbound firewall restrictions are also recommended.
@@ -81,8 +85,8 @@ Check the API endpoint after Coolify reports healthy services:
 
 ```sh
 curl --fail --show-error https://core.example.org/health
-curl --fail --show-error https://core.example.org/api/stats
-curl --fail --show-error https://core.example.org/api/predicates
+curl --fail --show-error -H "Authorization: Bearer $INTUITION_CORE_API_KEY" https://core.example.org/api/stats
+curl --fail --show-error -H "Authorization: Bearer $INTUITION_CORE_API_KEY" https://core.example.org/api/predicates
 ```
 
 The health endpoint should return `{"status":"ok"}`. To write data, create
@@ -157,14 +161,8 @@ and assume data will be retained, or change the PostgreSQL major version in
 place. Volumes are **not backups**: arrange regular PostgreSQL dumps and/or
 consistent snapshots and test recovery separately.
 
-The Core image references are pinned by digest to the six RC.2 verified images
-from the upstream release guide. They can each be overridden through their
-`INTUITION_CORE_*_IMAGE` variable, including to use a custom fork's published
-images. Upgrade all six images together only after checking release notes,
-migration compatibility and backups. **Pushing code to a fork does not change
-what this published-image Compose executes.** Developing a modified Core means
-building/publishing the corresponding service images and updating these
-references, or using a separately tested source-build configuration.
+Update the API digest when changing the THP checkout. Check database
+compatibility and backups before upgrading any service.
 
 This file deliberately does **not** include the optional local Anvil/devnet
 stack or the Explorer web UI. The devnet deployer is source-built and uses a
