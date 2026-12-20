@@ -65,10 +65,17 @@ services:
       migrate:
         condition: service_completed_successfully
     expose: ["3000"]
+    networks:
+      core_staging: {}
+      core_link:
+        aliases: [thp-core-staging-api]
     restart: unless-stopped
 
 networks:
   core_staging: {}
+  core_link:
+    external: true
+    name: thp-core-staging-link
 
 volumes:
   core_staging_kg_data: {}
