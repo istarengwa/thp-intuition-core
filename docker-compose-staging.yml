@@ -1,0 +1,74 @@
+# Coolify Core staging: Base Directory /, Compose Location /docker-compose-staging.yml.
+# Set CORE_KG_DB_PASSWORD at runtime only (openssl rand -hex 32).
+# No registry image for the THP API, external storage, indexer or chain services.
+x-core: &staging-core
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.api
+  environment:
+    CORE_KG_DB_PASSWORD: ${CORE_KG_DB_PASSWORD:-}
+  entrypoint:
+    - /bin/sh
+    - -ec
+    - |
+      case "$${CORE_KG_DB_PASSWORD:-}" in
+        ''|*[!0-9a-f]*)
+          echo 'CORE_KG_DB_PASSWORD must be a dedicated lowercase hexadecimal staging password.' >&2
+          exit 1 ;;
+      esac
+      if [ "$${#CORE_KG_DB_PASSWORD}" -ne 64 ]; then
+        echo 'CORE_KG_DB_PASSWORD must contain 64 characters (openssl rand -hex 32).' >&2
+        exit 1
+      fi
+      export DATABASE_KG_URL="postgresql://intuition:$${CORE_KG_DB_PASSWORD}@core-staging-postgres:5432/intuition_kg_staging"
+      unset CORE_KG_DB_PASSWORD
+      exec "$$@"
+    - staging-core
+  networks: [core_staging]
+
+services:
+  core-staging-postgres:
+    image: timescale/timescaledb-ha:pg17
+    environment:
+      POSTGRES_USER: intuition
+      POSTGRES_PASSWORD: ${CORE_KG_DB_PASSWORD:-}
+      POSTGRES_DB: intuition_kg_staging
+    volumes:
+      - core_staging_kg_data:/home/postgres/pgdata/data
+    networks: [core_staging]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "intuition", "-d", "intuition_kg_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *staging-core
+    working_dir: /repo/packages/database-kg
+    command: ["bun", "src/migrate.ts"]
+    depends_on:
+      core-staging-postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  api:
+    <<: *staging-core
+    environment:
+      CORE_KG_DB_PASSWORD: ${CORE_KG_DB_PASSWORD:-}
+      API_PORT: "3000"
+      API_AUTH: gated
+    command: ["bun", "src/index.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose: ["3000"]
+    restart: unless-stopped
+
+networks:
+  core_staging: {}
+
+volumes:
+  core_staging_kg_data: {}
