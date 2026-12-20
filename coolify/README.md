@@ -93,6 +93,32 @@ The health endpoint should return `{"status":"ok"}`. To write data, create
 an API key using Core's [operator instructions](../docs/run-your-own-node.md#auth--api-keys).
 Do **not** set `API_AUTH=open` on an Internet-accessible deployment.
 
+### Disposable THP release check
+
+On a machine authorized to use its **local Docker socket**, run from the
+repository with a clean tracked working tree:
+
+```sh
+bash scripts/thp-e1-container-smoke.sh
+```
+
+This builds the checked-out Core into one local immutable image ID. It runs the
+KG migration and the API from that **same** image, next to a fresh Timescale/PG17
+container on a private internal Docker network. No production data, production
+credentials, host ports or bind mounts are used. The authenticated loopback
+smoke creates fake proofs, checks gated access (including an invalid key),
+replays a partial publication twice, and removes the proof while checking that
+an independent reviewer proof survives. The scratch containers, anonymous
+volumes and network are removed on exit; the locally built image is kept. The
+test does not publish an image or replace a Coolify rollout rehearsal.
+
+Once the image is verified, publish it only to the approved private registry
+and use that reference with its **registry digest** for
+`INTUITION_CORE_API_IMAGE`. A local image ID is not a registry digest. This
+smoke checks the API, not the full Rails delivery: rehearsal must still test
+Rails/Sidekiq retry and identity withdrawal against a separate Core database.
+
+
 ## 4. Optional blockchain indexing
 
 The `indexing` profile includes `timescale`, `redis`, `timescale-migrate`,
