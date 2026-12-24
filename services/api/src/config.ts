@@ -1,6 +1,8 @@
 export type ApiAuthMode = 'open' | 'public-read' | 'gated';
 
 export type ApiConfig = {
+	atlasKeyId?: string;
+	atlasEnvironment?: string;
 	port: number;
 	databaseKgUrl: string;
 	/** Comma-separated allowed CORS origins; empty means allow all (dev). */
@@ -56,6 +58,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 	}
 
 	return {
+		atlasKeyId: env.ATLAS_KEY_ID?.trim(),
+		atlasEnvironment: env.ATLAS_ENVIRONMENT?.trim(),
 		port: Number.parseInt(env.API_PORT ?? '3000', 10),
 		databaseKgUrl,
 		allowedOrigins: (env.API_ALLOWED_ORIGINS ?? '')

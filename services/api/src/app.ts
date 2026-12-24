@@ -21,6 +21,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Hono } from 'hono';
 import { getConnInfo } from 'hono/bun';
 import { cors } from 'hono/cors';
+import { InvalidAtlasRequest, projectAtlas, setupAtlas, syncAtlas } from './atlas';
 import {
 	type ExpandedAtomTermSource,
 	exposeAtomDetailView,
@@ -145,6 +146,8 @@ export function createApp(config: ApiConfig) {
 		if (!identity) {
 			return c.json({ error: 'invalid_api_key' }, 401);
 		}
+		if (identity.keyId === config.atlasKeyId && !c.req.path.startsWith('/api/atlas/'))
+			return c.json({ error: 'atlas_only' }, 403);
 		c.set('apiKey', identity);
 		return next();
 	});
@@ -244,6 +247,39 @@ export function createApp(config: ApiConfig) {
 	// twice returns the same atom. The parse → classify → enrich workers pick
 	// it up from `pending` automatically. Requires a write-scoped API key
 	// (unless API_AUTH=open); the atom's `created_by` is the key's account.
+	app.post('/api/atlas/:operation', async (c) => {
+		const identity = c.get('apiKey');
+		if (
+			config.authMode !== 'gated' ||
+			!config.atlasEnvironment ||
+			!identity ||
+			identity.canWrite ||
+			identity.keyId !== config.atlasKeyId
+		)
+			return c.json({ error: 'atlas_unavailable' }, 403);
+		const raw = await c.req.text();
+		if (raw.length > 512000) return c.json({ error: 'too_large' }, 413);
+		try {
+			const body = JSON.parse(raw);
+			if (body?.environment !== config.atlasEnvironment)
+				return c.json({ error: 'wrong_environment' }, 403);
+			switch (c.req.param('operation')) {
+				case 'setup':
+					return c.json({ data: await setupAtlas(db, identity.accountId) });
+				case 'sync':
+					return c.json({ data: await syncAtlas(db, identity.accountId, body.member) });
+				case 'projection':
+					return c.json({ data: await projectAtlas(db, identity.accountId, body.members) });
+				default:
+					return c.json({ error: 'not_found' }, 404);
+			}
+		} catch (error) {
+			if (error instanceof InvalidAtlasRequest || error instanceof SyntaxError)
+				return c.json({ error: 'invalid_atlas_request' }, 422);
+			throw error;
+		}
+	});
+
 	app.get('/api/capabilities', (c) => {
 		const writer = requireWriter(c);
 		if ('error' in writer) return c.json({ error: writer.error }, writer.status);
